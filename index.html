@@ -25,7 +25,7 @@
 <section class="section"><div class="section-head"><h3>GRAIN STRUCTURE</h3><span>04 / FILM SURFACE</span></div><div class="control"><div class="labelrow"><label for="amount">Grain Amount</label><span class="val" id="amountV">48%</span></div><input id="amount" type="range" min="0" max="100" value="48"><div class="rangeends"><span>SUBTLE</span><span>HEAVY</span></div></div><div class="control"><div class="labelrow"><label for="density">Grain Density</label><span class="val" id="densityV">68%</span></div><input id="density" type="range" min="5" max="100" value="68"><div class="rangeends"><span>OPEN</span><span>COMPACT</span></div></div><div class="seedrow"><label for="seed">Grain seed</label><input class="seed-input" id="seed" type="number" value="166042" step="1"></div><div class="actions"><button class="secondary" id="newSeed">NEW SEED ↝</button><button class="secondary" id="reset">RESET LOOK</button></div><div class="subnote">Fine-grain structure is locked to the image dimensions. No particle sizing or directional distortion.</div></section>
 <section class="section"><div class="section-head"><h3>FILM CHARACTER</h3><span>05 / TONE</span></div><div class="control"><div class="labelrow"><label for="bloom">Halation & Bloom</label><span class="val" id="bloomV">32%</span></div><input id="bloom" type="range" min="0" max="100" value="32"><div class="rangeends"><span>CRISP</span><span>HALATED</span></div></div><div class="control"><div class="labelrow"><label for="fade">Matte / Fade</label><span class="val" id="fadeV">25%</span></div><input id="fade" type="range" min="0" max="100" value="25"><div class="rangeends"><span>DENSE BLACKS</span><span>LIFTED BLACKS</span></div></div><div class="control"><div class="labelrow"><label for="contrast">Contrast</label><span class="val" id="contrastV">-12</span></div><input id="contrast" type="range" min="-50" max="50" value="-12"><div class="rangeends"><span>SOFT</span><span>HARD</span></div></div><div class="control"><div class="labelrow"><label for="vignette">Vignette</label><span class="val" id="vignetteV">28%</span></div><input id="vignette" type="range" min="0" max="100" value="28"><div class="rangeends"><span>NONE</span><span>HEAVY</span></div></div><div class="actions"><button class="secondary" id="random">RANDOMIZE LOOK ↝</button></div><div class="subnote">All processing happens locally in your browser. Your photographs never leave this device.</div></section><div class="foot">GRAIN LAB — MAKE IMPERFECTION YOUR SIGNATURE.</div>
 </aside></main>
-<input id="file1" type="file" accept="image/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.3fr,.iiq,.raw"><input id="file2" type="file" accept="image/*,.dng,.cr2,.cr3,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.pef,.3fr,.iiq,.raw">
+<input id="file1" type="file" accept="image/*"><input id="file2" type="file" accept="image/*">
 <script>
 (()=>{
 const $=id=>document.getElementById(id),canvas=$('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true}),stage=$('stage');let images=[null,null],names=['',''],raf=0,rendering=false;
@@ -48,54 +48,19 @@ function applyLook(name){activeLook=name;const p=looks[name];['contrast','fade',
 document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>applyLook(b.dataset.preset)));
 function syncSlot(index){$('name'+(index+1)).textContent=names[index]?names[index].toUpperCase():(index===0?'NO IMAGE SELECTED':'OPTIONAL LAYER');$('pick'+(index+1)).textContent=names[index]?'REPLACE IMAGE':(index===0?'CHOOSE IMAGE':'ADD SECOND IMAGE')}
 function showLoadError(file,index,err){
- const ext=(file.name.split('.').pop()||'').toLowerCase();
- const rawExt=['dng','cr2','cr3','nef','nrw','arw','srf','sr2','raf','orf','rw2','pef','3fr','iiq','raw'];
- const isRaw=rawExt.includes(ext);
- $('errorKicker').textContent=isRaw?'RAW / DEVELOP ERROR':'INPUT / DECODE ERROR';
- $('errorTitle').textContent=isRaw?'RAW development failed.':'This frame could not be read.';
- $('errorText').textContent=isRaw
-  ?'The RAW file could not be developed. This camera model or compression mode may not be supported by the current decoder. Try an embedded-preview JPEG or a 16-bit TIFF.'
-  :'The file may be damaged, incomplete, or encoded in an unsupported format. Try a JPEG, PNG, or WEBP image.';
+ $('errorKicker').textContent='INPUT / DECODE ERROR';
+ $('errorTitle').textContent='This frame could not be read.';
+ $('errorText').textContent='The file may be damaged, incomplete, or encoded in an unsupported format. Try a JPEG, PNG, or WEBP image.';
  $('loadError').classList.add('visible');
  console.error('Image load failed:',err);
 }
-const RAW_EXTENSIONS=['dng','cr2','cr3','nef','nrw','arw','srf','sr2','raf','orf','rw2','pef','3fr','iiq','raw','srw','kdc','dcr','x3f','fff','mos','mef','erf'];
-let rawModulePromise=null;
-async function decodeRawFile(file){
- if(!rawModulePromise)rawModulePromise=import('https://cdn.jsdelivr.net/npm/libraw-wasm@1.6.0/dist/index.js');
- const {default:LibRaw}=await rawModulePromise;
- const decoder=new LibRaw();
- try{
-  await decoder.open(new Uint8Array(await file.arrayBuffer()),{outputBps:8,outputColor:1,useCameraWb:true,useAutoWb:false,noAutoBright:true,userFlip:-1});
-  const result=await decoder.imageData();
-  if(!result||!result.data||!result.width||!result.height)throw new Error('RAW decoder returned no image data');
-  const width=result.width,height=result.height,channels=result.colors||3;
-  const rgba=new Uint8ClampedArray(width*height*4);
-  const src=result.data;
-  for(let i=0,j=0;i<width*height;i++,j+=channels){const k=i*4;rgba[k]=src[j];rgba[k+1]=src[j+1]??src[j];rgba[k+2]=src[j+2]??src[j];rgba[k+3]=255;}
-  const maxSide=1800,maxPixels=3000000;
-  const scale=Math.min(1,maxSide/Math.max(width,height),Math.sqrt(maxPixels/(width*height)));
-  const outW=Math.max(1,Math.round(width*scale)),outH=Math.max(1,Math.round(height*scale));
-  const rawCanvas=document.createElement('canvas');rawCanvas.width=width;rawCanvas.height=height;
-  const rawCtx=rawCanvas.getContext('2d',{willReadFrequently:false});
-  rawCtx.putImageData(new ImageData(rgba,width,height),0,0);
-  const finalCanvas=document.createElement('canvas');finalCanvas.width=outW;finalCanvas.height=outH;
-  finalCanvas.getContext('2d').drawImage(rawCanvas,0,0,outW,outH);
-  return await createImageBitmap(finalCanvas);
- }finally{decoder.dispose?.();}
-}
 async function readFile(file,index){
  if(!file)return;
- const ext=(file.name.split('.').pop()||'').toLowerCase();
- const isRaw=RAW_EXTENSIONS.includes(ext);
- if(!file.type.startsWith('image/')&&!isRaw){showLoadError(file,index,new Error('Unsupported file type'));return;}
+ if(!file.type.startsWith('image/')){showLoadError(file,index,new Error('Unsupported file type'));return;}
  const url=URL.createObjectURL(file);
  try{
   let img;
-  if(isRaw){
-   $('errorKicker').textContent='RAW / DEVELOPING';$('errorTitle').textContent='Developing the negative…';$('errorText').textContent='Processing locally in your browser. Large files may take a little longer.';$('loadError').classList.add('visible');
-   img=await decodeRawFile(file);
-  }else if('createImageBitmap' in window){try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){img=await createImageBitmap(file)}}
+  if('createImageBitmap' in window){try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){img=await createImageBitmap(file)}}
   else {img=await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=reject;el.src=url})}
   if(!img.width||!img.height)throw new Error('Image dimensions unavailable');
   images[index]=img;names[index]=file.name;syncSlot(index);
@@ -113,7 +78,7 @@ async function readFile(file,index){
 $('retryLoad').onclick=()=>$('file1').click();
 function clearImage(index){images[index]=null;names[index]='';syncSlot(index);if(index===0){ctx.clearRect(0,0,canvas.width,canvas.height);canvas.style.display='none';$('previewImage').style.display='none';$('previewImage').removeAttribute('src');stage.classList.remove('loaded');$('empty').classList.remove('hidden');$('dimensions').textContent='NO IMAGE LOADED';$('filename').textContent='WAITING FOR INPUT'}schedule()}
 $('pick1').onclick=$('choose').onclick=$('replace').onclick=()=>$('file1').click();$('pick2').onclick=()=>$('file2').click();$('remove1').onclick=()=>clearImage(0);$('remove2').onclick=()=>clearImage(1);$('file1').onchange=e=>{readFile(e.target.files[0],0);e.target.value=''};$('file2').onchange=e=>{readFile(e.target.files[0],1);e.target.value=''};
-stage.addEventListener('dragover',e=>{e.preventDefault();stage.style.outline='1px solid #d6e5df'});stage.addEventListener('dragleave',()=>stage.style.outline='');stage.addEventListener('drop',e=>{e.preventDefault();stage.style.outline='';const rawExt=RAW_EXTENSIONS;const fs=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')||rawExt.includes((f.name.split('.').pop()||'').toLowerCase()));if(fs[0])readFile(fs[0],0);if(fs[1])readFile(fs[1],1)});
+stage.addEventListener('dragover',e=>{e.preventDefault();stage.style.outline='1px solid #d6e5df'});stage.addEventListener('dragleave',()=>stage.style.outline='');stage.addEventListener('drop',e=>{e.preventDefault();stage.style.outline='';const fs=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));if(fs[0])readFile(fs[0],0);if(fs[1])readFile(fs[1],1)});
 function coverDraw(target,image,w,h,alpha=1){const s=Math.max(w/image.width,h/image.height),dw=image.width*s,dh=image.height*s;target.save();target.globalAlpha=alpha;target.drawImage(image,(w-dw)/2,(h-dh)/2,dw,dh);target.restore()}
 function schedule(){if(!images[0])return;cancelAnimationFrame(raf);raf=requestAnimationFrame(render)}
 function render(){if(!images[0]||rendering)return;rendering=true;const w=canvas.width,h=canvas.height,rand=rng(val('seed'));ctx.clearRect(0,0,w,h);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.filter='none';ctx.drawImage(images[0],0,0,w,h);
